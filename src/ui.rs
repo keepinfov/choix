@@ -25,7 +25,6 @@ pub fn ask(
     can_remember: bool,
     layout: &Layout,
 ) -> Option<Decision> {
-    gtk::Window::set_default_icon_name(APPLICATION_ID);
     let application = adw::Application::builder()
         .application_id(APPLICATION_ID)
         .build();
@@ -40,6 +39,7 @@ pub fn ask(
     application.connect_activate({
         let decision = Rc::clone(&decision);
         move |application| {
+            gtk::Window::set_default_icon_name(APPLICATION_ID);
             let window = adw::ApplicationWindow::builder()
                 .application(application)
                 .title("choix")
@@ -133,7 +133,6 @@ pub fn ask(
 }
 
 pub fn panel(config: &Config, state: State) -> Result<()> {
-    gtk::Window::set_default_icon_name(APPLICATION_ID);
     let application = adw::Application::builder()
         .application_id(APPLICATION_ID)
         .build();
@@ -141,6 +140,7 @@ pub fn panel(config: &Config, state: State) -> Result<()> {
     let state = Rc::new(RefCell::new(state));
 
     application.connect_activate(move |application| {
+        gtk::Window::set_default_icon_name(APPLICATION_ID);
         let window = adw::ApplicationWindow::builder()
             .application(application)
             .title("choix")

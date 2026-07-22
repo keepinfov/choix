@@ -1,6 +1,6 @@
 [package]
 name = "choix"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Configurable GTK4/libadwaita chooser: ask a declaratively-defined question, run the chosen command"
 license = "MIT"
