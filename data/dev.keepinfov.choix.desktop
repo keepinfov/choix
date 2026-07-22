@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Choix
+Comment=Choose how to run an application
+Exec=choix panel
+Icon=dev.keepinfov.choix
+Terminal=false
+Type=Application
+Categories=Utility;GTK;
+StartupNotify=true

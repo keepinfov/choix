@@ -25,6 +25,7 @@ pub fn ask(
     can_remember: bool,
     layout: &Layout,
 ) -> Option<Decision> {
+    gtk::Window::set_default_icon_name(APPLICATION_ID);
     let application = adw::Application::builder()
         .application_id(APPLICATION_ID)
         .build();
@@ -132,6 +133,7 @@ pub fn ask(
 }
 
 pub fn panel(config: &Config, state: State) -> Result<()> {
+    gtk::Window::set_default_icon_name(APPLICATION_ID);
     let application = adw::Application::builder()
         .application_id(APPLICATION_ID)
         .build();
