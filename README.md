@@ -24,6 +24,7 @@ Read from `$CHOIX_CONFIG`, `/etc/choix/config.toml`, or `~/.config/choix/config.
 [profiles.route]
 question = "Route %APP% through:"
 remember = true
+layout = { mode = "rows", rows = [2, 1] }
 
   [[profiles.route.options]]
   label = "Direct"
@@ -37,6 +38,21 @@ remember = true
   label = "VPN"
   exec = "route-vpn-exec %CMD%"
 ```
+
+`layout` can arrange options automatically, with every row filling the available width:
+
+```toml
+layout = { mode = "adaptive", max_columns = 3 }
+```
+
+Or it can define the number of sequential options in each row explicitly:
+
+```toml
+layout = { mode = "rows", rows = [2, 1] }
+```
+
+The explicit row sizes must cover every option exactly. If `layout` is omitted, it defaults to
+adaptive mode with at most two buttons per row.
 
 Remembered choices live in `~/.config/choix/state.toml` and can be reset from `choix panel`.
 
@@ -53,6 +69,10 @@ Remembered choices live in `~/.config/choix/state.toml` and can be reset from `c
     enable = true;
     profiles.route = {
       question = "Route %APP% through:";
+      layout = {
+        mode = "rows";
+        rows = [ 2 1 ];
+      };
       options = [
         { label = "Direct"; exec = "route-direct-exec %CMD%"; }
         { label = "Proxy";  exec = "route-proxy-exec %CMD%"; }
@@ -61,6 +81,15 @@ Remembered choices live in `~/.config/choix/state.toml` and can be reset from `c
     };
   };
 }
+```
+
+For an adaptive NixOS layout, set the maximum number of buttons per row:
+
+```nix
+layout = {
+  mode = "adaptive";
+  maxColumns = 3;
+};
 ```
 
 ## Build

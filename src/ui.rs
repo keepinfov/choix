@@ -6,7 +6,10 @@ use std::{
 use adw::prelude::*;
 use anyhow::Result;
 
-use crate::{config::Config, config::OptionSpec, state::State};
+use crate::{
+    config::{Config, Layout, OptionSpec},
+    state::State,
+};
 
 const APPLICATION_ID: &str = "dev.keepinfov.choix";
 
@@ -16,7 +19,12 @@ pub struct Decision {
     pub remember: bool,
 }
 
-pub fn ask(question: &str, options: &[OptionSpec], can_remember: bool) -> Option<Decision> {
+pub fn ask(
+    question: &str,
+    options: &[OptionSpec],
+    can_remember: bool,
+    layout: &Layout,
+) -> Option<Decision> {
     let application = adw::Application::builder()
         .application_id(APPLICATION_ID)
         .build();
@@ -26,49 +34,95 @@ pub fn ask(question: &str, options: &[OptionSpec], can_remember: bool) -> Option
         .iter()
         .map(|option| option.label.clone())
         .collect::<Vec<_>>();
+    let row_sizes = layout.row_sizes(labels.len());
 
     application.connect_activate({
         let decision = Rc::clone(&decision);
         move |application| {
             let window = adw::ApplicationWindow::builder()
                 .application(application)
-                .default_width(1)
-                .default_height(1)
+                .title("choix")
+                .resizable(false)
                 .build();
-            let dialog = adw::MessageDialog::builder()
-                .transient_for(&window)
-                .modal(true)
-                .heading(&question)
+
+            let toolbar = adw::ToolbarView::new();
+            toolbar.add_top_bar(&adw::HeaderBar::new());
+
+            let content = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(18)
+                .margin_top(6)
+                .margin_bottom(24)
+                .margin_start(24)
+                .margin_end(24)
                 .build();
-            let remember = gtk::CheckButton::with_label("Remember this choice");
-            remember.set_active(can_remember);
-            remember.set_visible(can_remember);
-            dialog.set_extra_child(Some(&remember));
 
-            for (index, label) in labels.iter().enumerate() {
-                dialog.add_response(&response_id(index), label);
-            }
-            if let Some(index) = labels.len().checked_sub(1) {
-                dialog.set_default_response(Some(&response_id(index)));
-            }
+            let heading = gtk::Label::builder()
+                .label(&question)
+                .wrap(true)
+                .justify(gtk::Justification::Center)
+                .build();
+            heading.add_css_class("title-2");
+            content.append(&heading);
 
-            dialog.connect_response(None, {
-                let application = application.clone();
-                let decision = Rc::clone(&decision);
-                move |dialog, response| {
-                    if let Some(index) = parse_response_id(response) {
-                        *decision.borrow_mut() = Some(Decision {
-                            option_index: index,
-                            remember: can_remember && remember.is_active(),
-                        });
-                    }
-                    dialog.close();
-                    application.quit();
+            // Built before the option buttons so their handlers can read it.
+            let remember = if can_remember {
+                let button = gtk::CheckButton::with_label("Remember this choice");
+                button.set_active(true);
+                button.set_halign(gtk::Align::Center);
+                Some(button)
+            } else {
+                None
+            };
+
+            let option_rows = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(12)
+                .build();
+
+            let mut option_index = 0;
+            for row_size in &row_sizes {
+                let row = gtk::Box::builder()
+                    .orientation(gtk::Orientation::Horizontal)
+                    .spacing(12)
+                    .homogeneous(true)
+                    .build();
+
+                for _ in 0..*row_size {
+                    let index = option_index;
+                    let button = gtk::Button::with_label(&labels[index]);
+                    button.set_hexpand(true);
+                    button.add_css_class("pill");
+
+                    button.connect_clicked({
+                        let application = application.clone();
+                        let decision = Rc::clone(&decision);
+                        let remember = remember.clone();
+                        move |_| {
+                            *decision.borrow_mut() = Some(Decision {
+                                option_index: index,
+                                remember: remember
+                                    .as_ref()
+                                    .is_some_and(gtk::CheckButton::is_active),
+                            });
+                            application.quit();
+                        }
+                    });
+
+                    row.append(&button);
+                    option_index += 1;
                 }
-            });
+                option_rows.append(&row);
+            }
+            content.append(&option_rows);
 
+            if let Some(remember) = &remember {
+                content.append(remember);
+            }
+
+            toolbar.set_content(Some(&content));
+            window.set_content(Some(&toolbar));
             window.present();
-            dialog.present();
         }
     });
 
@@ -173,12 +227,4 @@ fn add_placeholder(group: &adw::PreferencesGroup) {
         .build();
     row.set_sensitive(false);
     group.add(&row);
-}
-
-fn response_id(index: usize) -> String {
-    format!("option-{index}")
-}
-
-fn parse_response_id(response: &str) -> Option<usize> {
-    response.strip_prefix("option-")?.parse().ok()
 }

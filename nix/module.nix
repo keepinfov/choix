@@ -7,9 +7,35 @@ let
   configFile = tomlFormat.generate "choix-config.toml" {
     profiles = lib.mapAttrs (_: p: {
       inherit (p) question remember;
+      layout =
+        if p.layout.mode == "adaptive" then {
+          mode = "adaptive";
+          max_columns = p.layout.maxColumns;
+        } else {
+          mode = "rows";
+          inherit (p.layout) rows;
+        };
       options = map (o: { inherit (o) label exec; }) p.options;
     }) cfg.profiles;
   };
+  profileAssertions = lib.concatLists (lib.mapAttrsToList (name: profile:
+    let
+      rowOptionCount = lib.foldl' builtins.add 0 profile.layout.rows;
+      optionCount = builtins.length profile.options;
+    in [
+      {
+        assertion = profile.layout.mode != "adaptive" || profile.layout.rows == [ ];
+        message = "programs.choix.profiles.${name}: layout.rows is only valid in rows mode";
+      }
+      {
+        assertion = profile.layout.mode != "rows" || profile.layout.rows != [ ];
+        message = "programs.choix.profiles.${name}: rows layout must contain at least one row";
+      }
+      {
+        assertion = profile.layout.mode != "rows" || rowOptionCount == optionCount;
+        message = "programs.choix.profiles.${name}: layout rows cover ${toString rowOptionCount} options, but the profile defines ${toString optionCount}";
+      }
+    ]) cfg.profiles);
 in
 {
   options.programs.choix = {
@@ -40,6 +66,30 @@ in
             default = true;
             description = "Offer to remember the choice per key.";
           };
+          layout = lib.mkOption {
+            default = { };
+            description = "Adaptive or explicitly row-based option button layout.";
+            type = lib.types.submodule {
+              options = {
+                mode = lib.mkOption {
+                  type = lib.types.enum [ "adaptive" "rows" ];
+                  default = "adaptive";
+                  description = "Lay out options automatically or using explicit row sizes.";
+                };
+                maxColumns = lib.mkOption {
+                  type = lib.types.ints.positive;
+                  default = 2;
+                  description = "Maximum buttons per row in adaptive mode.";
+                };
+                rows = lib.mkOption {
+                  type = lib.types.listOf lib.types.ints.positive;
+                  default = [ ];
+                  example = [ 2 1 ];
+                  description = "Sequential option counts for each row in rows mode.";
+                };
+              };
+            };
+          };
           options = lib.mkOption {
             description = "The selectable options.";
             type = lib.types.listOf (lib.types.submodule {
@@ -62,6 +112,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = profileAssertions;
     environment.systemPackages = [ cfg.package ];
     environment.etc."choix/config.toml".source = configFile;
   };

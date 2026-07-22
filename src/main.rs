@@ -80,7 +80,12 @@ fn run_ask(args: AskArgs) -> Result<()> {
     }
 
     let question = substitute(&profile.question, "%CMD%", app, &args.key);
-    let Some(decision) = ui::ask(&question, &profile.options, profile.remember) else {
+    let Some(decision) = ui::ask(
+        &question,
+        &profile.options,
+        profile.remember,
+        &profile.layout,
+    ) else {
         process::exit(130);
     };
 
@@ -100,7 +105,7 @@ fn run_menu(args: MenuArgs) -> Result<()> {
     let app = args.app.as_deref().unwrap_or(key);
     let question = substitute(&profile.question, "%CMD%", app, key);
 
-    let Some(decision) = ui::ask(&question, &profile.options, false) else {
+    let Some(decision) = ui::ask(&question, &profile.options, false, &profile.layout) else {
         process::exit(130);
     };
 
