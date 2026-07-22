@@ -83,6 +83,15 @@ Remembered choices live in `~/.config/choix/state.toml` and can be reset from `c
 }
 ```
 
+For an adaptive NixOS layout, set the maximum number of buttons per row:
+
+```nix
+layout = {
+  mode = "adaptive";
+  maxColumns = 3;
+};
+```
+
 ## Build
 
 ```
