@@ -17,6 +17,14 @@
           cargoLock.lockFile = ./Cargo.lock;
           nativeBuildInputs = with pkgs; [ pkg-config wrapGAppsHook4 ];
           buildInputs = with pkgs; [ gtk4 libadwaita glib ];
+          postInstall = ''
+            install -Dm444 data/dev.keepinfov.choix.svg \
+              $out/share/icons/hicolor/scalable/apps/dev.keepinfov.choix.svg
+            install -Dm444 data/dev.keepinfov.choix-symbolic.svg \
+              $out/share/icons/hicolor/symbolic/apps/dev.keepinfov.choix-symbolic.svg
+            install -Dm444 data/dev.keepinfov.choix.desktop \
+              $out/share/applications/dev.keepinfov.choix.desktop
+          '';
         };
       in {
         packages.default = choix;

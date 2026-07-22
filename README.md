@@ -56,6 +56,21 @@ adaptive mode with at most two buttons per row.
 
 Remembered choices live in `~/.config/choix/state.toml` and can be reset from `choix panel`.
 
+## Changing a remembered choice
+
+When `choix ask` finds a remembered choice for a profile and key, it runs that option immediately
+without opening a window. To choose again:
+
+1. Open `choix panel` (or launch **Choix** from the application grid).
+2. Find the key under its profile and click **Reset**.
+3. Launch the application again and select a new option.
+
+Use `choix menu` instead of `choix ask` when a choice should always be one-shot: `menu` never
+reads or writes remembered state. The state file can also be inspected at
+`~/.config/choix/state.toml`, but normal changes should be made through the panel.
+
+If a remembered label no longer exists in the profile, `choix ask` ignores it and prompts again.
+
 ## NixOS
 
 ```nix
