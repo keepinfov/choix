@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 
 use crate::{
-    config::{Config, OptionSpec, Profile, ToggleSpec},
+    config::{expand_path, Config, OptionSpec, Profile, ToggleSpec},
     state::State,
 };
 
@@ -86,7 +86,8 @@ fn run_ask(args: AskArgs) -> Result<()> {
     }
 
     let question = substitute(&profile.question, "%CMD%", app, &args.key);
-    let custom_css = config.custom_css();
+    let custom_css = config.custom_css_for(&profile);
+    let image = profile.image.as_deref().map(expand_path);
     let Some(decision) = ui::ask(
         &question,
         &profile.options,
@@ -94,6 +95,7 @@ fn run_ask(args: AskArgs) -> Result<()> {
         profile.remember,
         &profile.layout,
         &custom_css,
+        image.as_deref(),
     ) else {
         process::exit(130);
     };
@@ -114,7 +116,8 @@ fn run_menu(args: MenuArgs) -> Result<()> {
     let key = args.key.as_deref().unwrap_or("");
     let app = args.app.as_deref().unwrap_or(key);
     let question = substitute(&profile.question, "%CMD%", app, key);
-    let custom_css = config.custom_css();
+    let custom_css = config.custom_css_for(&profile);
+    let image = profile.image.as_deref().map(expand_path);
 
     let Some(decision) = ui::ask(
         &question,
@@ -123,6 +126,7 @@ fn run_menu(args: MenuArgs) -> Result<()> {
         false,
         &profile.layout,
         &custom_css,
+        image.as_deref(),
     ) else {
         process::exit(130);
     };

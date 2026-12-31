@@ -27,6 +27,7 @@ pub fn ask(
     can_remember: bool,
     layout: &Layout,
     custom_css: &str,
+    image: Option<&std::path::Path>,
 ) -> Option<Decision> {
     let application = adw::Application::builder()
         .application_id(APPLICATION_ID)
@@ -41,6 +42,7 @@ pub fn ask(
     let toggles = toggles.to_vec();
     let row_sizes = layout.row_sizes(options.len());
     let custom_css = custom_css.to_owned();
+    let image = image.map(|p| p.to_path_buf());
 
     application.connect_activate({
         let decision = Rc::clone(&decision);
@@ -51,12 +53,15 @@ pub fn ask(
             let content = gtk::Box::builder()
                 .orientation(gtk::Orientation::Vertical)
                 .spacing(18)
-                .margin_top(18)
-                .margin_bottom(24)
-                .margin_start(24)
-                .margin_end(24)
                 .build();
             content.add_css_class("choix-content");
+
+            if let Some(path) = &image {
+                let picture = gtk::Picture::for_filename(path);
+                picture.set_halign(gtk::Align::Center);
+                picture.add_css_class("choix-image");
+                content.append(&picture);
+            }
 
             let heading = gtk::Label::builder()
                 .label(&question)
@@ -179,14 +184,20 @@ pub fn ask(
 }
 
 fn install_css(custom_css: &str) {
-    if custom_css.trim().is_empty() {
-        return;
-    }
     let Some(display) = gtk::gdk::Display::default() else {
         return;
     };
     let provider = gtk::CssProvider::new();
-    provider.load_from_data(custom_css);
+    let mut css = String::from(
+        ".choix-content { padding: 18px 24px 24px 24px; }
+.choix-image { min-height: 48px; }
+",
+    );
+    if !custom_css.trim().is_empty() {
+        css.push('\n');
+        css.push_str(custom_css);
+    }
+    provider.load_from_data(&css);
     gtk::style_context_add_provider_for_display(
         &display,
         &provider,

@@ -23,6 +23,14 @@ pub struct Profile {
     pub layout: Layout,
     #[serde(default)]
     pub toggles: Vec<ToggleSpec>,
+    /// Optional picture (e.g. a logo) shown above the question.
+    #[serde(default)]
+    pub image: Option<String>,
+    /// Per-profile CSS, applied after the global css/css_file.
+    #[serde(default)]
+    pub css: Option<String>,
+    #[serde(default)]
+    pub css_file: Option<String>,
     pub options: Vec<OptionSpec>,
 }
 
@@ -52,6 +60,33 @@ pub struct ToggleSpec {
     pub env: String,
     #[serde(default)]
     pub default: bool,
+}
+
+/// Expand a leading `~/` to the user's home directory.
+pub fn expand_path(path: &str) -> PathBuf {
+    if let Some(rest) = path.strip_prefix("~/") {
+        if let Some(home) = env::var_os("HOME") {
+            return PathBuf::from(home).join(rest);
+        }
+    }
+    PathBuf::from(path)
+}
+
+fn load_css(inline: &Option<String>, file: &Option<String>) -> String {
+    let mut css = inline.clone().unwrap_or_default();
+    if let Some(path) = file {
+        let path = expand_path(path);
+        match fs::read_to_string(&path) {
+            Ok(contents) => {
+                css.push('\n');
+                css.push_str(&contents);
+            }
+            Err(error) => {
+                eprintln!("choix: could not read css_file {}: {error}", path.display());
+            }
+        }
+    }
+    css
 }
 
 fn default_true() -> bool {
@@ -116,27 +151,18 @@ impl Layout {
 }
 
 impl Config {
-    /// User-provided CSS: inline `css` first, then the contents of `css_file`.
+    /// Global user CSS: inline `css` first, then the contents of `css_file`.
     pub fn custom_css(&self) -> String {
-        let mut css = self.css.clone().unwrap_or_default();
-        if let Some(path) = &self.css_file {
-            let path = if let Some(rest) = path.strip_prefix("~/") {
-                match env::var_os("HOME") {
-                    Some(home) => PathBuf::from(home).join(rest),
-                    None => PathBuf::from(path),
-                }
-            } else {
-                PathBuf::from(path)
-            };
-            match fs::read_to_string(&path) {
-                Ok(contents) => {
-                    css.push('\n');
-                    css.push_str(&contents);
-                }
-                Err(error) => {
-                    eprintln!("choix: could not read css_file {}: {error}", path.display());
-                }
-            }
+        load_css(&self.css, &self.css_file)
+    }
+
+    /// Global CSS followed by the profile's own css/css_file.
+    pub fn custom_css_for(&self, profile: &Profile) -> String {
+        let mut css = self.custom_css();
+        let extra = load_css(&profile.css, &profile.css_file);
+        if !extra.is_empty() {
+            css.push('\n');
+            css.push_str(&extra);
         }
         css
     }

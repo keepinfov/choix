@@ -87,6 +87,21 @@ Remembered choices live in `~/.config/choix/state.toml` and can be reset from `c
 
 ## Styling
 
+Per-profile `image` (shown above the question) and `css` / `css_file` (applied after the
+global ones) are available as well:
+
+```toml
+[profiles.game]
+question = "Launch mode:"
+image = "~/.config/choix/game-logo.png"
+css = '''
+.choix-content { background-image: radial-gradient(circle, #111, #a00); }
+button.pill.suggested-action { background-image: linear-gradient(#e22, #900); }
+'''
+```
+
+## Styling
+
 The chooser UI can be customized with CSS, either inline or from a file:
 
 ```toml

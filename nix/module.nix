@@ -17,6 +17,12 @@ let
         };
       toggles = map (t: { inherit (t) label env; default = t.default; }) p.toggles;
       options = map (o: { inherit (o) label exec; suggested = o.suggested; }) p.options;
+    } // lib.optionalAttrs (p.image != null) {
+      image = p.image;
+    } // lib.optionalAttrs (p.css != null) {
+      css = p.css;
+    } // lib.optionalAttrs (p.cssFile != null) {
+      css_file = toString p.cssFile;
     }) cfg.profiles;
   } // lib.optionalAttrs (cfg.css != null) {
     css = cfg.css;
@@ -77,6 +83,21 @@ in
             type = lib.types.str;
             example = "Route %APP% through:";
             description = "Prompt shown in the dialog. %APP%/%KEY% are substituted.";
+          };
+          image = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "Optional picture (e.g. a logo) shown above the question.";
+          };
+          css = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = "Per-profile inline CSS, applied after the global css.";
+          };
+          cssFile = lib.mkOption {
+            type = lib.types.nullOr lib.types.path;
+            default = null;
+            description = "Per-profile CSS file, applied after css.";
           };
           remember = lib.mkOption {
             type = lib.types.bool;
