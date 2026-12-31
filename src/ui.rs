@@ -25,13 +25,9 @@ pub fn ask(
     options: &[OptionSpec],
     toggles: &[ToggleSpec],
     can_remember: bool,
-    _layout: &Layout,
+    layout: &Layout,
     custom_css: &str,
 ) -> Option<Decision> {
-    // GNOME HIG / libadwaita: a question with a few responses is an alert
-    // dialog (AdwAlertDialog). It handles heading typography, max width,
-    // response ordering (horizontal, compact vertical when they don't fit),
-    // Enter = default response, Esc = close response.
     let application = adw::Application::builder()
         .application_id(APPLICATION_ID)
         .build();
@@ -43,6 +39,7 @@ pub fn ask(
     let question = question.to_owned();
     let options = options.to_vec();
     let toggles = toggles.to_vec();
+    let row_sizes = layout.row_sizes(options.len());
     let custom_css = custom_css.to_owned();
 
     application.connect_activate({
@@ -51,9 +48,56 @@ pub fn ask(
         move |application| {
             install_css(&custom_css);
 
-            let dialog = adw::AlertDialog::builder().heading(&question).build();
+            let content = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(18)
+                .margin_top(18)
+                .margin_bottom(24)
+                .margin_start(24)
+                .margin_end(24)
+                .build();
+            content.add_css_class("choix-content");
 
-            // Extra child: profile toggles + optional "remember" checkbox.
+            let heading = gtk::Label::builder()
+                .label(&question)
+                .wrap(true)
+                .justify(gtk::Justification::Center)
+                .max_width_chars(30)
+                .build();
+            heading.add_css_class("title-2");
+            content.append(&heading);
+
+            // Option buttons in config order, top to bottom (per layout).
+            let option_rows = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(12)
+                .build();
+
+            let mut buttons: Vec<(usize, gtk::Button)> = Vec::new();
+            let mut option_index = 0;
+            for row_size in &row_sizes {
+                let row = gtk::Box::builder()
+                    .orientation(gtk::Orientation::Horizontal)
+                    .spacing(12)
+                    .homogeneous(true)
+                    .build();
+
+                for _ in 0..*row_size {
+                    let button = gtk::Button::with_label(&options[option_index].label);
+                    button.set_hexpand(true);
+                    button.add_css_class("pill");
+                    if options[option_index].suggested {
+                        button.add_css_class("suggested-action");
+                    }
+                    row.append(&button);
+                    buttons.push((option_index, button));
+                    option_index += 1;
+                }
+                option_rows.append(&row);
+            }
+            content.append(&option_rows);
+
+            // Checkboxes (toggles + optional "remember") below the actions.
             let mut toggle_checks: Vec<(ToggleSpec, gtk::CheckButton)> = Vec::new();
             let remember = if !toggles.is_empty() || can_remember {
                 let extra = gtk::Box::builder()
@@ -63,57 +107,62 @@ pub fn ask(
                 for toggle in &toggles {
                     let check = gtk::CheckButton::with_label(&toggle.label);
                     check.set_active(toggle.default);
+                    check.set_halign(gtk::Align::Center);
                     extra.append(&check);
                     toggle_checks.push((toggle.clone(), check));
                 }
                 let remember = if can_remember {
                     let check = gtk::CheckButton::with_label("Remember this choice");
                     check.set_active(true);
+                    check.set_halign(gtk::Align::Center);
                     extra.append(&check);
                     Some(check)
                 } else {
                     None
                 };
-                dialog.set_extra_child(Some(&extra));
+                content.append(&extra);
                 remember
             } else {
                 None
             };
 
-            for (index, option) in options.iter().enumerate() {
-                let id = index.to_string();
-                dialog.add_response(&id, &option.label);
-                if option.suggested {
-                    dialog.set_response_appearance(&id, adw::ResponseAppearance::Suggested);
-                }
-            }
-            // Initial focus / Enter go to the suggested option, else the first.
-            let default_index = options.iter().position(|o| o.suggested).unwrap_or(0);
-            dialog.set_default_response(Some(&default_index.to_string()));
-            dialog.set_close_response("close");
+            let dialog = adw::Dialog::builder()
+                .title("choix")
+                .content_width(372)
+                .child(&content)
+                .build();
 
-            dialog.connect_response(None, {
-                let decision = Rc::clone(&decision);
-                let toggle_checks = toggle_checks.clone();
-                let remember = remember.clone();
-                let option_count = options.len();
-                move |_dialog: &adw::AlertDialog, response: &str| {
-                    if let Ok(index) = response.parse::<usize>() {
-                        if index < option_count {
-                            *decision.borrow_mut() = Some(Decision {
-                                option_index: index,
-                                remember: remember
-                                    .as_ref()
-                                    .is_some_and(gtk::CheckButton::is_active),
-                                toggles: toggle_checks
-                                    .iter()
-                                    .map(|(_, check)| check.is_active())
-                                    .collect(),
-                            });
-                        }
+            let default_button = buttons
+                .iter()
+                .find(|(index, _)| options[*index].suggested)
+                .or_else(|| buttons.first())
+                .map(|(_, button)| button.clone());
+            if let Some(button) = &default_button {
+                // Initial keyboard focus / Return key go to the suggested option.
+                dialog.set_focus(Some(button));
+                dialog.set_default_widget(Some(button));
+            }
+
+            for (index, button) in buttons {
+                button.connect_clicked({
+                    let dialog = dialog.clone();
+                    let decision = Rc::clone(&decision);
+                    let remember = remember.clone();
+                    let toggle_checks = toggle_checks.clone();
+                    move |_| {
+                        *decision.borrow_mut() = Some(Decision {
+                            option_index: index,
+                            remember: remember.as_ref().is_some_and(gtk::CheckButton::is_active),
+                            toggles: toggle_checks
+                                .iter()
+                                .map(|(_, check)| check.is_active())
+                                .collect(),
+                        });
+                        dialog.close();
                     }
-                }
-            });
+                });
+            }
+
             dialog.connect_closed({
                 let application = application.clone();
                 move |_| application.quit()
