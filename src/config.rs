@@ -6,6 +6,12 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Deserialize)]
 pub struct Config {
     pub profiles: HashMap<String, Profile>,
+    /// Inline CSS applied to the chooser UI (dialogs and panel).
+    #[serde(default)]
+    pub css: Option<String>,
+    /// Path to a CSS file applied after `css` (a leading ~ is expanded).
+    #[serde(default)]
+    pub css_file: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -15,6 +21,8 @@ pub struct Profile {
     pub remember: bool,
     #[serde(default)]
     pub layout: Layout,
+    #[serde(default)]
+    pub toggles: Vec<ToggleSpec>,
     pub options: Vec<OptionSpec>,
 }
 
@@ -34,6 +42,16 @@ pub enum Layout {
 pub struct OptionSpec {
     pub label: String,
     pub exec: String,
+    #[serde(default)]
+    pub suggested: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ToggleSpec {
+    pub label: String,
+    pub env: String,
+    #[serde(default)]
+    pub default: bool,
 }
 
 fn default_true() -> bool {
@@ -98,6 +116,31 @@ impl Layout {
 }
 
 impl Config {
+    /// User-provided CSS: inline `css` first, then the contents of `css_file`.
+    pub fn custom_css(&self) -> String {
+        let mut css = self.css.clone().unwrap_or_default();
+        if let Some(path) = &self.css_file {
+            let path = if let Some(rest) = path.strip_prefix("~/") {
+                match env::var_os("HOME") {
+                    Some(home) => PathBuf::from(home).join(rest),
+                    None => PathBuf::from(path),
+                }
+            } else {
+                PathBuf::from(path)
+            };
+            match fs::read_to_string(&path) {
+                Ok(contents) => {
+                    css.push('\n');
+                    css.push_str(&contents);
+                }
+                Err(error) => {
+                    eprintln!("choix: could not read css_file {}: {error}", path.display());
+                }
+            }
+        }
+        css
+    }
+
     pub fn load() -> Result<Self> {
         let path = config_path()?;
         let contents = fs::read_to_string(&path)
@@ -113,6 +156,14 @@ impl Config {
     fn validate(&self) -> Result<()> {
         for (name, profile) in &self.profiles {
             profile.layout.validate(name, profile.options.len())?;
+            for toggle in &profile.toggles {
+                if toggle.env.trim().is_empty() {
+                    return Err(anyhow!(
+                        "profile '{name}' has a toggle '{}' without an env assignment",
+                        toggle.label
+                    ));
+                }
+            }
         }
         Ok(())
     }

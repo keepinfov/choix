@@ -39,7 +39,36 @@ layout = { mode = "rows", rows = [2, 1] }
   exec = "route-vpn-exec %CMD%"
 ```
 
-`layout` can arrange options automatically, with every row filling the available width:
+A profile can also define checkbox **toggles** (shown above the option buttons) and mark an option as **suggested** (accent button):
+
+```toml
+[profiles.game]
+question = "Start %APP%?"
+remember = false
+
+[[profiles.game.toggles]]
+label = "Show FPS overlay"
+env = "GAME_HUD=1"
+default = false
+
+[[profiles.game.options]]
+label = "Performance"
+exec = "GAME_MODE=performance %CMD%"
+suggested = true
+
+[[profiles.game.options]]
+label = "Quality"
+exec = "GAME_MODE=quality %CMD%"
+```
+
+Checked toggles prefix the executed command with their `env` assignment(s).
+
+> **Note:** `ask`/`menu` now use `AdwAlertDialog`, which arranges the option buttons
+> adaptively by itself (a row when they fit, a compact vertical stack otherwise, max
+> width 372sp), following the GNOME HIG. The `layout` profile key is still accepted
+> and validated for backwards compatibility, but no longer affects the dialog.
+
+`layout` used to arrange options manually, with every row filling the available width:
 
 ```toml
 layout = { mode = "adaptive", max_columns = 3 }
@@ -55,6 +84,21 @@ The explicit row sizes must cover every option exactly. If `layout` is omitted, 
 adaptive mode with at most two buttons per row.
 
 Remembered choices live in `~/.config/choix/state.toml` and can be reset from `choix panel`.
+
+## Styling
+
+The chooser UI can be customized with CSS, either inline or from a file:
+
+```toml
+css = '''
+headerbar { background: transparent; }
+.choix-content { border-radius: 12px; }
+'''
+css_file = "~/.config/choix/style.css"
+```
+
+CSS is loaded on top of the stock libadwaita theme; `css_file` is applied after `css`.
+The header bar is flat so window/header backgrounds can be restyled freely.
 
 ## Changing a remembered choice
 

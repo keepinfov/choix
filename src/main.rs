@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 
 use crate::{
-    config::{Config, OptionSpec, Profile},
+    config::{Config, OptionSpec, Profile, ToggleSpec},
     state::State,
 };
 
@@ -75,16 +75,25 @@ fn run_ask(args: AskArgs) -> Result<()> {
 
     if profile.remember {
         if let Some(option) = remembered_option(&state, &args.profile, &args.key, &profile) {
-            return exec_option(option, &args.command, app, &args.key);
+            let active = profile
+                .toggles
+                .iter()
+                .map(|toggle| toggle.default)
+                .collect::<Vec<_>>();
+            let prefix = toggles_prefix(&profile.toggles, &active);
+            return exec_option(option, &args.command, app, &args.key, &prefix);
         }
     }
 
     let question = substitute(&profile.question, "%CMD%", app, &args.key);
+    let custom_css = config.custom_css();
     let Some(decision) = ui::ask(
         &question,
         &profile.options,
+        &profile.toggles,
         profile.remember,
         &profile.layout,
+        &custom_css,
     ) else {
         process::exit(130);
     };
@@ -95,7 +104,8 @@ fn run_ask(args: AskArgs) -> Result<()> {
         state.save().context("could not save remembered choice")?;
     }
 
-    exec_option(&option, &args.command, app, &args.key)
+    let prefix = toggles_prefix(&profile.toggles, &decision.toggles);
+    exec_option(&option, &args.command, app, &args.key, &prefix)
 }
 
 fn run_menu(args: MenuArgs) -> Result<()> {
@@ -104,16 +114,26 @@ fn run_menu(args: MenuArgs) -> Result<()> {
     let key = args.key.as_deref().unwrap_or("");
     let app = args.app.as_deref().unwrap_or(key);
     let question = substitute(&profile.question, "%CMD%", app, key);
+    let custom_css = config.custom_css();
 
-    let Some(decision) = ui::ask(&question, &profile.options, false, &profile.layout) else {
+    let Some(decision) = ui::ask(
+        &question,
+        &profile.options,
+        &profile.toggles,
+        false,
+        &profile.layout,
+        &custom_css,
+    ) else {
         process::exit(130);
     };
 
+    let prefix = toggles_prefix(&profile.toggles, &decision.toggles);
     exec_option(
         &profile.options[decision.option_index],
         &args.command,
         app,
         key,
+        &prefix,
     )
 }
 
@@ -152,13 +172,30 @@ fn remembered_option<'a>(
     profile.options.iter().find(|option| option.label == label)
 }
 
-fn exec_option(option: &OptionSpec, command: &[OsString], app: &str, key: &str) -> Result<()> {
+fn toggles_prefix(toggles: &[ToggleSpec], active: &[bool]) -> String {
+    let mut prefix = String::new();
+    for (toggle, is_active) in toggles.iter().zip(active.iter()) {
+        if *is_active {
+            prefix.push_str(&toggle.env);
+            prefix.push(' ');
+        }
+    }
+    prefix
+}
+
+fn exec_option(
+    option: &OptionSpec,
+    command: &[OsString],
+    app: &str,
+    key: &str,
+    env_prefix: &str,
+) -> Result<()> {
     let command = command
         .iter()
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect::<Vec<_>>();
     let command = shell_words::join(command);
-    let script = substitute(&option.exec, &command, app, key);
+    let script = format!("{env_prefix}{}", substitute(&option.exec, &command, app, key));
     let error = Command::new("sh").arg("-c").arg(script).exec();
     Err(error).context("could not execute selected command")
 }
